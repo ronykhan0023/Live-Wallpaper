@@ -1,3 +1,7 @@
+.......................................ENJOY AD FREE EXPERIENCE............................................................. 
+
+
+
 Rony Live Wallpaper — Bring Your Screen to Life
 
 Turn your favorite videos, animated GIFs, and photos into smooth native Android live wallpapers. Built on Android's official WallpaperService and Jetpack Media3 ExoPlayer, Rony Live Wallpaper is optimized for reliable performance from Android 9 up to Android 16.
@@ -14,7 +18,7 @@ Key Features:
 
 ................................................Bangla Version...........................................................
 
-Rony Live Wallpaper — ভার্সন ১.২ (নতুন আপডেট)
+Rony Live Wallpaper — BANGLA
 
 এই ভার্সনে যা যা থাকছে:
 • ব্যাকগ্রাউন্ড ভিডিও সাউন্ড ভলিউম কন্ট্রোল: ভিডিও লাইভ ওয়ালপেপার সেট করার সময় ০% (মিউট) থেকে ১০০% পর্যন্ত ভলিউম সেট করার সুবিধা (কুইক প্রিসেট ও স্লাইডারসহ) এবং ফোন/হোয়াটসঅ্যাপ কল বা অন্য অ্যাপের পর একা একা সাউন্ড চালু হওয়া রোধে সম্পূর্ণ অডিও-ট্র্যাক আইসোলেশন।
