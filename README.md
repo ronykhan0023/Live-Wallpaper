@@ -15,7 +15,12 @@ Key Features:
 • Quick Settings Tile & Home Widget: Switch playlist wallpapers instantly from the Quick Settings shade or Home Screen widget.
 • Battery-Smart & 100% Offline: Automatically pauses playback when the screen is off to save power. All media stays private inside your device storage with zero external uploads.
 • Modern UI & Bilingual Support: AMOLED Dark and Light themes with full English and Bengali (বাংলা) language support.
-
+What's New in v1.3:
+- Optimized for Android 16 (API 36) with crash fixes and faster startup across all supported devices (Android 7.0+).
+- Removed in-app ads and unnecessary network permissions for a clean, 100% offline experience.
+- Added modern Dark & Light gradient themes as the default backdrop.
+- Choose or reset your own custom app background photo directly from Home and Settings.
+- Updated developer contact to WhatsApp-only and improved overall wallpaper engine stability.
 ................................................Bangla Version...........................................................
 
 Rony Live Wallpaper — BANGLA
@@ -30,4 +35,10 @@ Rony Live Wallpaper — BANGLA
 • স্মার্ট প্লেলিস্ট সিস্টেম: একাধিক ছবি, ভিডিও ও GIF দিয়ে প্লেলিস্ট তৈরি, বিদ্যমান প্লেলিস্ট এডিট ও ডিলিট, সেকেন্ড/মিনিট/ঘণ্টা/দিন/মাস অনুযায়ী অটো পরিবর্তন, শাফল মোড এবং প্লেলিস্টের প্রতিটি আইটেমের জন্য আলাদা জুম, স্পিড, ভলিউম ও ট্রিম কাস্টমাইজেশন।
 • বুট ও ব্যাকগ্রাউন্ড সাপোর্ট: BootCompletedReceiver, WorkManager, পার্সিস্টেড JobScheduler, Quick Settings টাইল এবং হোম স্ক্রিন উইজেট।
 • আধুনিক ডিজাইন ও ভাষা: AMOLED ডার্ক ও লাইট থিম, বাংলা ও ইংরেজি ভাষা এবং Android 9 থেকে Android 16 পর্যন্ত পূর্ণ অপটিমাইজেশন।
-• ডেভেলপার কানেক্ট ও সাপোর্ট: অ্যাপের ভেতর থেকেই সরাসরি WhatsApp-এ যোগাযোগ এবং বিকাশ ও নগদের মাধ্যমে ডেভেলপার সাপোর্ট সুবিধা।
+• ডেভেলপার কানেক্ট ও সাপোর্ট: অ্যাপের ভেতর থেকেই সরাসরি WhatsApp-এ যোগাযোগ 
+ভার্সন ১.৩-এর নতুন আপডেট:
+- Android 16 (API 36) অনুযায়ী সম্পূর্ণ অপ্টিমাইজেশন, ক্র্যাশ ফিক্স এবং আরও ফাস্ট লোডিং সুবিধা (Android 7.0+ থেকে সব ডিভাইসে সাপোর্টেড)।
+- অ্যাপ থেকে সব ধরনের বিজ্ঞাপন ও অপ্রয়োজনীয় ইন্টারনেট পারমিশন বাদ দিয়ে সম্পূর্ণ অ্যাড-ফ্রি অফলাইন অভিজ্ঞতা।
+- ডিফল্ট ব্যাকগ্রাউন্ড হিসেবে নতুন আধুনিক Dark ও Light গ্রেডিয়েন্ট থিম।
+- Home ও Settings থেকে নিজের পছন্দের ছবি অ্যাপ ব্যাকগ্রাউন্ডে সেট ও রিসেট করার সুবিধা।
+- শুধু হোয়াটসঅ্যাপে ডেভেলপারের সাথে যোগাযোগের ব্যবস্থা ও সামগ্রিক পারফরম্যান্স উন্নয়ন।
