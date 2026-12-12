@@ -1,4 +1,4 @@
-....................................................ENJOY AD FREE EXPERIENCE............................................................. 
+                                                   ENJOY AD FREE EXPERIENCE
 
 
 
@@ -16,7 +16,7 @@ Key Features:
 • Battery-Smart & 100% Offline: Automatically pauses playback when the screen is off to save power. All media stays private inside your device storage with zero external uploads.
 • Modern UI & Bilingual Support: AMOLED Dark and Light themes with full English and Bengali (বাংলা) language support.
       
-                                              What's New in v1.3:
+                                              What's New in v1.3
                                     
 - Optimized for Android 16 (API 36) with crash fixes and faster startup across all supported devices (Android 7.0+).
 - Removed in-app ads and unnecessary network permissions for a clean, 100% offline experience.
@@ -24,7 +24,9 @@ Key Features:
 - Choose or reset your own custom app background photo directly from Home and Settings.
 - Updated developer contact to WhatsApp-only and improved overall wallpaper engine stability.
 - 
-................................................Bangla Version...........................................................
+
+                                                      Bangla Version
+
 
 Rony Live Wallpaper — BANGLA
 
@@ -41,7 +43,7 @@ Rony Live Wallpaper — BANGLA
 • ডেভেলপার কানেক্ট ও সাপোর্ট: অ্যাপের ভেতর থেকেই সরাসরি WhatsApp-এ যোগাযোগ 
 
 
-                                      ভার্সন ১.৩-এর নতুন আপডেট:
+                                      ভার্সন ১.৩-এর নতুন আপডেট
                                       
 - Android 16 (API 36) অনুযায়ী সম্পূর্ণ অপ্টিমাইজেশন, ক্র্যাশ ফিক্স এবং আরও ফাস্ট লোডিং সুবিধা (Android 7.0+ থেকে সব ডিভাইসে সাপোর্টেড)।
 - অ্যাপ থেকে সব ধরনের বিজ্ঞাপন ও অপ্রয়োজনীয় ইন্টারনেট পারমিশন বাদ দিয়ে সম্পূর্ণ অ্যাড-ফ্রি অফলাইন অভিজ্ঞতা।
