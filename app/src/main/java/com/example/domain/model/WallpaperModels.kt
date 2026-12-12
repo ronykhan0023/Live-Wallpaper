@@ -168,7 +168,8 @@ data class AppSettings(
     val activeWallpaperId: Long? = null,
     val activePlaylistId: Long? = null,
     val preferredTarget: WallpaperTarget = WallpaperTarget.BOTH,
-    val hasCompletedOnboarding: Boolean = false
+    val hasCompletedOnboarding: Boolean = false,
+    val customBackgroundPath: String? = null
 )
 
 data class ActiveWallpaperConfig(

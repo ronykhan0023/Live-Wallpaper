@@ -11,8 +11,6 @@
     <queries>
         <package android:name="com.whatsapp" />
         <package android:name="com.whatsapp.w4b" />
-        <package android:name="com.bKash.customerapp" />
-        <package android:name="com.konasl.nagad" />
         <package android:name="com.vivo.permissionmanager" />
         <package android:name="com.iqoo.secure" />
         <package android:name="com.miui.securitycenter" />
@@ -33,6 +31,7 @@
         android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
+        android:pageSizeCompat="enabled"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.MyApplication">
@@ -41,7 +40,8 @@
             android:name=".MainActivity"
             android:exported="true"
             android:label="@string/app_name"
-            android:theme="@style/Theme.MyApplication">
+            android:theme="@style/Theme.MyApplication"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
 
@@ -86,7 +86,6 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
-                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <action android:name="android.intent.action.QUICKBOOT_POWERON" />
                 <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
@@ -101,8 +100,8 @@
                 <action android:name="android.intent.action.TIME_SET" />
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
                 <action android:name="android.intent.action.ACTION_POWER_CONNECTED" />
-                <action android:name="com.aistudio.ronylivewallpaper.action.SYNC_WALLPAPER" />
-                <action android:name="com.aistudio.ronylivewallpaper.action.NEXT_WALLPAPER" />
+                <action android:name="com.ronylivewallpaper.app.action.SYNC_WALLPAPER" />
+                <action android:name="com.ronylivewallpaper.app.action.NEXT_WALLPAPER" />
             </intent-filter>
         </receiver>
 
@@ -112,7 +111,7 @@
             android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="com.aistudio.ronylivewallpaper.action.WIDGET_NEXT_WALLPAPER" />
+                <action android:name="com.ronylivewallpaper.app.action.WIDGET_NEXT_WALLPAPER" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"

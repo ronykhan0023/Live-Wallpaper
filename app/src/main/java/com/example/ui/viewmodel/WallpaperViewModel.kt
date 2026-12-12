@@ -42,6 +42,9 @@ sealed interface UiEvent {
     data object MediaReplaced : UiEvent
     data object MediaReplaceFailed : UiEvent
     data object PlaylistLastItemProtected : UiEvent
+    data object BackgroundUpdated : UiEvent
+    data object BackgroundReset : UiEvent
+    data object BackgroundFailed : UiEvent
 }
 
 class WallpaperViewModel(
@@ -497,6 +500,26 @@ class WallpaperViewModel(
 
     fun completeOnboarding() {
         viewModelScope.launch { repository.setHasCompletedOnboarding(true) }
+    }
+
+    fun setCustomBackground(uri: Uri) {
+        viewModelScope.launch {
+            _isImporting.value = true
+            val result = repository.setCustomBackground(uri)
+            _isImporting.value = false
+            result.onSuccess {
+                _events.emit(UiEvent.BackgroundUpdated)
+            }.onFailure {
+                _events.emit(UiEvent.BackgroundFailed)
+            }
+        }
+    }
+
+    fun resetCustomBackground() {
+        viewModelScope.launch {
+            repository.resetCustomBackground()
+            _events.emit(UiEvent.BackgroundReset)
+        }
     }
 
     fun cleanOrphanStorage() {

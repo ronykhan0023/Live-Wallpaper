@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -10,6 +11,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -32,7 +34,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
@@ -43,9 +44,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.VolunteerActivism
 import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -53,10 +52,8 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -67,6 +64,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
@@ -94,42 +92,92 @@ import com.example.util.WallpaperHelper
 import java.io.File
 
 @Composable
-fun GtaEditionBackdrop(
+fun AppBackdrop(
+    customBackgroundPath: String? = null,
     modifier: Modifier = Modifier
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val customFile = remember(customBackgroundPath) {
+        customBackgroundPath?.let { File(it) }?.takeIf { it.exists() && it.length() > 0L }
+    }
 
-    Box(
-        modifier = modifier.background(MaterialTheme.colorScheme.background)
-    ) {
-        Image(
-            painter = painterResource(id = R.drawable.bg_gta6_edition),
-            contentDescription = null,
-            modifier = Modifier.fillMaxSize(),
-            contentScale = ContentScale.Crop,
-            alignment = Alignment.Center
-        )
-
-        val scrimBrush = if (isDark) {
-            Brush.verticalGradient(
-                0.0f to Color(0x52070511),
-                0.28f to Color(0x36090616),
-                0.70f to Color(0x40090616),
-                1.0f to Color(0x7306050D)
-            )
+    Crossfade(
+        targetState = customFile,
+        animationSpec = tween(durationMillis = 280),
+        modifier = modifier,
+        label = "app_backdrop"
+    ) { photoFile ->
+        if (photoFile != null) {
+            Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                AsyncImage(
+                    model = photoFile,
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                    alignment = Alignment.Center
+                )
+                val scrimBrush = if (isDark) {
+                    Brush.verticalGradient(
+                        0.0f to Color(0x9E060712),
+                        0.45f to Color(0x80080A18),
+                        1.0f to Color(0xB805060E)
+                    )
+                } else {
+                    Brush.verticalGradient(
+                        0.0f to Color(0xCCF6F8FF),
+                        0.50f to Color(0xB8F1F4FD),
+                        1.0f to Color(0xD4EDF1FC)
+                    )
+                }
+                Box(modifier = Modifier.fillMaxSize().background(scrimBrush))
+            }
         } else {
-            Brush.verticalGradient(
-                0.0f to Color(0xB8F6F3FC),
-                0.50f to Color(0x9EF7F4FD),
-                1.0f to Color(0xB8F2EFF9)
-            )
-        }
+            Box(modifier = Modifier.fillMaxSize()) {
+                val baseBrush = if (isDark) {
+                    Brush.verticalGradient(
+                        0.0f to Color(0xFF070812),
+                        0.48f to Color(0xFF0C1023),
+                        1.0f to Color(0xFF060914)
+                    )
+                } else {
+                    Brush.verticalGradient(
+                        0.0f to Color(0xFFF7F8FE),
+                        0.50f to Color(0xFFEDF2FD),
+                        1.0f to Color(0xFFF4F6FC)
+                    )
+                }
+                Box(modifier = Modifier.fillMaxSize().background(baseBrush))
 
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(scrimBrush)
-        )
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val w = size.width
+                    val h = size.height
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                ElectricViolet.copy(alpha = if (isDark) 0.18f else 0.09f),
+                                Color.Transparent
+                            ),
+                            center = Offset(w * 0.14f, h * 0.12f),
+                            radius = w * 0.78f
+                        ),
+                        radius = w * 0.78f,
+                        center = Offset(w * 0.14f, h * 0.12f)
+                    )
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                CyanGlow.copy(alpha = if (isDark) 0.13f else 0.08f),
+                                Color.Transparent
+                            ),
+                            center = Offset(w * 0.88f, h * 0.78f),
+                            radius = w * 0.72f
+                        ),
+                        radius = w * 0.72f,
+                        center = Offset(w * 0.88f, h * 0.78f)
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -141,9 +189,9 @@ fun FrostedBarSurface(
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val containerColor = if (isDark) {
-        Color(0xD4121426)
+        Color(0xD9121528)
     } else {
-        MaterialTheme.colorScheme.surface.copy(alpha = 0.90f)
+        MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
     }
     val borderBrush = if (isDark) RonyGradients.GlassBorderDark else RonyGradients.GlassBorderLight
 
@@ -167,9 +215,9 @@ fun GlassCard(
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val containerColor = if (isDark) {
-        Color(0xCC14172B)
+        Color(0xD414182D)
     } else {
-        MaterialTheme.colorScheme.surface.copy(alpha = 0.90f)
+        MaterialTheme.colorScheme.surface.copy(alpha = 0.93f)
     }
     val borderBrush = if (isDark) RonyGradients.GlassBorderDark else RonyGradients.GlassBorderLight
 
@@ -268,25 +316,20 @@ fun RonyBrandMark(modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun DeveloperConnectSupportCard(
+fun DeveloperConnectCard(
     onConnectWhatsApp: () -> Unit,
-    onOpenSupportDialog: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val strings = LocalAppStrings.current
 
     GlassCard(
-        modifier = modifier,
+        onClick = onConnectWhatsApp,
+        modifier = modifier.testTag("connect_developer_whatsapp_row"),
         contentPadding = PaddingValues(16.dp)
     ) {
-        // Connect with Developer (WhatsApp - NO phone number shown!)
+        // Connect with Developer (WhatsApp only — phone number hidden)
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(MaterialTheme.shapes.medium)
-                .clickable(onClick = onConnectWhatsApp)
-                .padding(vertical = 4.dp)
-                .testTag("connect_developer_whatsapp_row"),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Image(
@@ -321,236 +364,7 @@ fun DeveloperConnectSupportCard(
                 )
             }
         }
-
-        Spacer(modifier = Modifier.height(14.dp))
-
-        // Support the Developer (bKash & Nagad Donation)
-        Surface(
-            onClick = onOpenSupportDialog,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("support_developer_card"),
-            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.48f),
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            shape = MaterialTheme.shapes.medium,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.VolunteerActivism,
-                    contentDescription = strings.supportDeveloperTitle,
-                    tint = Color(0xFFE2136E),
-                    modifier = Modifier.size(28.dp)
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = strings.supportDeveloperTitle,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = strings.supportDeveloperSubtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Surface(
-                        color = Color.White,
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.img_bkash_logo),
-                            contentDescription = strings.bkashName,
-                            modifier = Modifier
-                                .height(28.dp)
-                                .width(56.dp)
-                                .padding(horizontal = 4.dp, vertical = 2.dp),
-                            contentScale = ContentScale.Fit
-                        )
-                    }
-                    Surface(
-                        color = Color.White,
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.img_nagad_logo),
-                            contentDescription = strings.nagadName,
-                            modifier = Modifier
-                                .height(28.dp)
-                                .width(56.dp)
-                                .padding(horizontal = 4.dp, vertical = 2.dp),
-                            contentScale = ContentScale.Fit
-                        )
-                    }
-                }
-            }
-        }
     }
-}
-
-@Composable
-fun DeveloperDonationDialog(
-    donationNumber: String,
-    onCopyNumber: () -> Unit,
-    onOpenBkash: () -> Unit,
-    onOpenNagad: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    val strings = LocalAppStrings.current
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Filled.VolunteerActivism,
-                    contentDescription = null,
-                    tint = Color(0xFFE2136E)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = strings.supportDeveloperTitle,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    text = strings.supportDeveloperSubtitle,
-                    style = MaterialTheme.typography.bodyMedium
-                )
-
-                // Visible donation number card with 1-tap copy
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    shape = MaterialTheme.shapes.medium,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column {
-                            Text(
-                                text = strings.personalNumberLabel,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                text = donationNumber,
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                        IconButton(
-                            onClick = onCopyNumber,
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("copy_donation_number_btn")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.ContentCopy,
-                                contentDescription = strings.copyNumber
-                            )
-                        }
-                    }
-                }
-
-                // bKash & Nagad branded buttons with user-uploaded official logos
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = onOpenBkash,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(62.dp)
-                            .testTag("donate_bkash_btn"),
-                        shape = MaterialTheme.shapes.medium,
-                        border = BorderStroke(1.5.dp, Color(0xFFE2136E)),
-                        contentPadding = PaddingValues(6.dp)
-                    ) {
-                        Surface(
-                            color = Color.White,
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.fillMaxSize()
-                        ) {
-                            Image(
-                                painter = painterResource(id = R.drawable.img_bkash_logo),
-                                contentDescription = strings.bkashName,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                                contentScale = ContentScale.Fit
-                            )
-                        }
-                    }
-
-                    OutlinedButton(
-                        onClick = onOpenNagad,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(62.dp)
-                            .testTag("donate_nagad_btn"),
-                        shape = MaterialTheme.shapes.medium,
-                        border = BorderStroke(1.5.dp, Color(0xFFF26522)),
-                        contentPadding = PaddingValues(6.dp)
-                    ) {
-                        Surface(
-                            color = Color.White,
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.fillMaxSize()
-                        ) {
-                            Image(
-                                painter = painterResource(id = R.drawable.img_nagad_logo),
-                                contentDescription = strings.nagadName,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                                contentScale = ContentScale.Fit
-                            )
-                        }
-                    }
-                }
-
-                Text(
-                    text = strings.donationInstructions,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = onCopyNumber,
-                modifier = Modifier.testTag("dialog_copy_number_confirm")
-            ) {
-                Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(strings.copyNumber)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(strings.close)
-            }
-        }
-    )
 }
 
 @Composable

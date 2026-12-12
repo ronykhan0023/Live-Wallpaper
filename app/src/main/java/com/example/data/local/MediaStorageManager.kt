@@ -3,6 +3,8 @@ package com.example.data.local
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -37,6 +39,9 @@ class MediaStorageManager(private val context: Context) {
 
     private val thumbnailsDir: File
         get() = File(context.filesDir, "thumbnails").apply { if (!exists()) mkdirs() }
+
+    private val appBackgroundDir: File
+        get() = File(context.filesDir, "app_background").apply { if (!exists()) mkdirs() }
 
     suspend fun importMediaFromUri(
         uri: Uri,
@@ -228,6 +233,75 @@ class MediaStorageManager(private val context: Context) {
         deletedCount
     }
 
+    suspend fun saveCustomAppBackground(uri: Uri): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val tempFile = File(appBackgroundDir, "bg_${UUID.randomUUID()}.tmp")
+            try {
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    FileOutputStream(tempFile).use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        var read: Int
+                        while (input.read(buffer).also { read = it } != -1) {
+                            output.write(buffer, 0, read)
+                        }
+                        output.flush()
+                    }
+                } ?: throw IllegalStateException("Unable to open image stream")
+
+                if (tempFile.length() <= 0L) {
+                    throw IllegalStateException("Selected image file is empty")
+                }
+
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(tempFile.absolutePath, bounds)
+                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                    throw IllegalStateException("Invalid image file")
+                }
+
+                val maxDim = 1920
+                val sampleSize = calculateInSampleSize(bounds.outWidth, bounds.outHeight, maxDim, maxDim)
+                val decodeOpts = BitmapFactory.Options().apply {
+                    inSampleSize = sampleSize
+                    inPreferredConfig = Bitmap.Config.ARGB_8888
+                }
+                val rawBitmap = BitmapFactory.decodeFile(tempFile.absolutePath, decodeOpts)
+                    ?: throw IllegalStateException("Unable to decode image")
+
+                val oriented = applyExifOrientation(tempFile, rawBitmap)
+                val ratio = minOf(
+                    maxDim.toFloat() / oriented.width.coerceAtLeast(1),
+                    maxDim.toFloat() / oriented.height.coerceAtLeast(1),
+                    1.0f
+                )
+                val finalBitmap = if (ratio < 1.0f) {
+                    val w = (oriented.width * ratio).toInt().coerceAtLeast(1)
+                    val h = (oriented.height * ratio).toInt().coerceAtLeast(1)
+                    Bitmap.createScaledBitmap(oriented, w, h, true).also {
+                        if (it !== oriented) oriented.recycle()
+                    }
+                } else {
+                    oriented
+                }
+
+                val outFile = File(appBackgroundDir, "bg_${UUID.randomUUID()}.jpg")
+                FileOutputStream(outFile).use { fos ->
+                    finalBitmap.compress(Bitmap.CompressFormat.JPEG, 90, fos)
+                    fos.flush()
+                }
+                finalBitmap.recycle()
+                outFile.absolutePath
+            } finally {
+                runCatching { tempFile.delete() }
+            }
+        }
+    }
+
+    suspend fun deleteFileIfExists(path: String?) = withContext(Dispatchers.IO) {
+        if (!path.isNullOrBlank()) {
+            runCatching { File(path).delete() }
+        }
+    }
+
     suspend fun deleteMediaFiles(filePath: String, thumbnailPath: String) = withContext(Dispatchers.IO) {
         if (filePath.isNotBlank()) {
             runCatching { File(filePath).delete() }
@@ -302,15 +376,113 @@ class MediaStorageManager(private val context: Context) {
         return inSampleSize.coerceAtLeast(1)
     }
 
+    private fun applyExifOrientation(file: File, bitmap: Bitmap): Bitmap {
+        val degrees = runCatching {
+            val exif = ExifInterface(file.absolutePath)
+            when (exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+                ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                else -> 0f
+            }
+        }.getOrDefault(0f)
+        if (degrees == 0f) return bitmap
+        return runCatching {
+            val matrix = Matrix().apply { postRotate(degrees) }
+            val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+            if (rotated !== bitmap) bitmap.recycle()
+            rotated
+        }.getOrDefault(bitmap)
+    }
+
     private fun scanGifDurationMs(file: File): Long {
+        if (!file.exists() || file.length() < 14L) return 0L
         return runCatching {
             BufferedInputStream(FileInputStream(file)).use { input ->
                 val header = ByteArray(6)
                 if (input.read(header) != 6) return@use 0L
-                @Suppress("DEPRECATION")
-                val movie = android.graphics.Movie.decodeStream(FileInputStream(file))
-                movie?.duration()?.toLong() ?: 0L
+                val sig = String(header, Charsets.US_ASCII)
+                if (!sig.startsWith("GIF")) return@use 0L
+
+                val lsd = ByteArray(7)
+                if (input.read(lsd) != 7) return@use 0L
+                val packed = lsd[4].toInt() and 0xFF
+                if ((packed and 0x80) != 0) {
+                    val gctColors = 1 shl ((packed and 0x07) + 1)
+                    skipFully(input, (gctColors * 3).toLong())
+                }
+
+                var totalMs = 0L
+                while (true) {
+                    val block = input.read()
+                    if (block == -1 || block == 0x3B) break
+                    when (block) {
+                        0x21 -> {
+                            val label = input.read()
+                            if (label == -1) break
+                            if (label == 0xF9) {
+                                val size = input.read()
+                                if (size >= 4) {
+                                    val gce = ByteArray(size)
+                                    if (readFully(input, gce) == size) {
+                                        val delayCs = ((gce[2].toInt() and 0xFF) shl 8) or (gce[1].toInt() and 0xFF)
+                                        totalMs += (if (delayCs <= 1) 100 else delayCs * 10)
+                                    }
+                                } else if (size > 0) {
+                                    skipFully(input, size.toLong())
+                                }
+                                skipSubBlocks(input)
+                            } else {
+                                skipSubBlocks(input)
+                            }
+                        }
+                        0x2C -> {
+                            val desc = ByteArray(9)
+                            if (readFully(input, desc) < 9) break
+                            val lctPacked = desc[8].toInt() and 0xFF
+                            if ((lctPacked and 0x80) != 0) {
+                                val lctColors = 1 shl ((lctPacked and 0x07) + 1)
+                                skipFully(input, (lctColors * 3).toLong())
+                            }
+                            if (input.read() == -1) break // LZW min code size
+                            skipSubBlocks(input)
+                        }
+                        else -> break
+                    }
+                }
+                totalMs
             }
         }.getOrDefault(0L)
+    }
+
+    private fun readFully(input: BufferedInputStream, buffer: ByteArray): Int {
+        var offset = 0
+        while (offset < buffer.size) {
+            val r = input.read(buffer, offset, buffer.size - offset)
+            if (r <= 0) break
+            offset += r
+        }
+        return offset
+    }
+
+    private fun skipSubBlocks(input: BufferedInputStream) {
+        while (true) {
+            val size = input.read()
+            if (size <= 0) break
+            skipFully(input, size.toLong())
+        }
+    }
+
+    private fun skipFully(input: BufferedInputStream, bytesToSkip: Long) {
+        var remaining = bytesToSkip
+        while (remaining > 0L) {
+            val skipped = input.skip(remaining)
+            if (skipped > 0L) {
+                remaining -= skipped
+            } else {
+                if (input.read() == -1) break
+                remaining--
+            }
+        }
     }
 }

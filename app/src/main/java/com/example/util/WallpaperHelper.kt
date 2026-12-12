@@ -1,8 +1,6 @@
 package com.example.util
 
 import android.app.WallpaperManager
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -16,9 +14,6 @@ import java.util.Locale
 object WallpaperHelper {
 
     private const val DEVELOPER_WHATSAPP_URL = "https://wa.me/8801637360712"
-    const val DONATION_NUMBER = "01637360712"
-    const val BKASH_PACKAGE = "com.bKash.customerapp"
-    const val NAGAD_PACKAGE = "com.konasl.nagad"
 
     fun isRonyWallpaperActive(context: Context): Boolean {
         return runCatching {
@@ -55,26 +50,6 @@ object WallpaperHelper {
         }
         return runCatching {
             context.startActivity(waIntent)
-            true
-        }.getOrDefault(false)
-    }
-
-    fun copyDonationNumber(context: Context): Boolean {
-        return runCatching {
-            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                ?: return false
-            clipboard.setPrimaryClip(ClipData.newPlainText("Donation Number", DONATION_NUMBER))
-            true
-        }.getOrDefault(false)
-    }
-
-    fun openDonationApp(context: Context, packageName: String): Boolean {
-        copyDonationNumber(context)
-        val launchIntent = context.packageManager.getLaunchIntentForPackage(packageName)?.apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        } ?: return false
-        return runCatching {
-            context.startActivity(launchIntent)
             true
         }.getOrDefault(false)
     }

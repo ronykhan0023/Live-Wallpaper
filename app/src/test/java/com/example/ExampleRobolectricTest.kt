@@ -1,6 +1,5 @@
 package com.example
 
-import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -221,22 +220,52 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `custom photo logo and uploaded payment drawables exist and whatsapp strings hide phone number`() {
+    fun `version 1_3 branding package id and whatsapp connect hide phone number and remove legacy assets`() {
+        assertEquals("com.ronylivewallpaper.app", context.packageName)
+        assertEquals("1.3", BuildConfig.VERSION_NAME)
+        assertEquals(3, BuildConfig.VERSION_CODE)
+
         assertNotNull(context.getDrawable(R.drawable.ic_rony_logo_photo))
-        assertNotNull(context.getDrawable(R.drawable.bg_gta6_edition))
         assertNotNull(context.getDrawable(R.drawable.ic_whatsapp))
-        assertNotNull(context.getDrawable(R.drawable.img_bkash_logo))
-        assertNotNull(context.getDrawable(R.drawable.img_nagad_logo))
+
+        assertEquals(0, context.resources.getIdentifier("bg_gta6_edition", "drawable", context.packageName))
+        assertEquals(0, context.resources.getIdentifier("img_bkash_logo", "drawable", context.packageName))
+        assertEquals(0, context.resources.getIdentifier("img_nagad_logo", "drawable", context.packageName))
 
         assertFalse(EnglishStrings.connectWithDeveloper.contains("01637360712"))
         assertFalse(EnglishStrings.connectWhatsAppSubtitle.contains("01637360712"))
         assertFalse(BengaliStrings.connectWithDeveloper.contains("01637360712"))
         assertFalse(BengaliStrings.connectWhatsAppSubtitle.contains("01637360712"))
+    }
 
-        assertEquals("01637360712", WallpaperHelper.DONATION_NUMBER)
-        assertTrue(WallpaperHelper.copyDonationNumber(context))
-        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        assertEquals("01637360712", clipboard.primaryClip?.getItemAt(0)?.text?.toString())
+    @Test
+    fun `custom app background saves replaces and resets cleanly`() = runTest {
+        val bgFile1 = File(context.cacheDir, "custom_bg_1.png")
+        val bmp1 = Bitmap.createBitmap(24, 24, Bitmap.Config.ARGB_8888)
+        bgFile1.outputStream().use { bmp1.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        bmp1.recycle()
+
+        val res1 = repository.setCustomBackground(Uri.fromFile(bgFile1))
+        assertTrue(res1.isSuccess)
+        val path1 = res1.getOrThrow()
+        assertTrue(File(path1).exists())
+        assertEquals(path1, repository.settings.first().customBackgroundPath)
+
+        val bgFile2 = File(context.cacheDir, "custom_bg_2.png")
+        val bmp2 = Bitmap.createBitmap(24, 24, Bitmap.Config.ARGB_8888)
+        bgFile2.outputStream().use { bmp2.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        bmp2.recycle()
+
+        val res2 = repository.setCustomBackground(Uri.fromFile(bgFile2))
+        assertTrue(res2.isSuccess)
+        val path2 = res2.getOrThrow()
+        assertTrue(File(path2).exists())
+        assertFalse(File(path1).exists())
+        assertEquals(path2, repository.settings.first().customBackgroundPath)
+
+        repository.resetCustomBackground()
+        assertFalse(File(path2).exists())
+        assertEquals(null, repository.settings.first().customBackgroundPath)
     }
 
     @Test
@@ -464,10 +493,9 @@ class ExampleRobolectricTest {
     fun `boot startup receivers quick tile job service and widget are properly registered`() {
         val pm = context.packageManager
 
-        // Boot & package replacement actions
+        // Boot & package replacement actions (after credentialed storage unlock)
         listOf(
             Intent.ACTION_BOOT_COMPLETED,
-            Intent.ACTION_LOCKED_BOOT_COMPLETED,
             Intent.ACTION_MY_PACKAGE_REPLACED
         ).forEach { action ->
             val resolved = pm.queryBroadcastReceivers(Intent(action), 0)
@@ -476,6 +504,14 @@ class ExampleRobolectricTest {
                 resolved.any { it.activityInfo.name == BootCompletedReceiver::class.java.name }
             )
         }
+        val lockedBootResolved = pm.queryBroadcastReceivers(Intent(Intent.ACTION_LOCKED_BOOT_COMPLETED), 0)
+        assertFalse(
+            "BootCompletedReceiver must not run under locked direct-boot before Room/DataStore unlock",
+            lockedBootResolved.any { it.activityInfo.name == BootCompletedReceiver::class.java.name }
+        )
+
+        assertTrue(StartupSyncReceiver.ACTION_SYNC_WALLPAPER.startsWith("com.ronylivewallpaper.app.action."))
+        assertTrue(StartupSyncReceiver.ACTION_NEXT_WALLPAPER.startsWith("com.ronylivewallpaper.app.action."))
 
         // Cross-app & system wake-up triggers
         listOf(
@@ -719,6 +755,20 @@ class ExampleRobolectricTest {
         val p3After = repository.allPlaylists.first().find { it.id == p3 }!!
         assertEquals(listOf(item2.id), p3After.items.map { it.id })
         assertTrue(File(item2.filePath).exists())
+    }
+
+    @Test
+    fun `app is ad-free and declares no internet permission`() {
+        val pkgInfo = context.packageManager.getPackageInfo(
+            context.packageName,
+            PackageManager.GET_PERMISSIONS
+        )
+        val perms = pkgInfo.requestedPermissions?.toList().orEmpty()
+        assertFalse(android.Manifest.permission.INTERNET in perms)
+
+        assertFalse(EnglishStrings.privacyPolicyBody.contains("Adsterra", ignoreCase = true))
+        assertFalse(BengaliStrings.privacyPolicyBody.contains("Adsterra", ignoreCase = true))
+        assertTrue(EnglishStrings.privacyPolicyBody.contains("No ads", ignoreCase = true))
     }
 
     private fun buildMinimalGifBytes(): ByteArray {

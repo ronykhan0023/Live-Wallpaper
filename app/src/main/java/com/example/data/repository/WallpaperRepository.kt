@@ -469,4 +469,21 @@ class WallpaperRepository(
     suspend fun setTargetFps(fps: Int) = settingsDataStore.setTargetFps(fps)
     suspend fun setPreferHardwareDecoder(prefer: Boolean) = settingsDataStore.setPreferHardwareDecoder(prefer)
     suspend fun setHasCompletedOnboarding(completed: Boolean) = settingsDataStore.setHasCompletedOnboarding(completed)
+
+    suspend fun setCustomBackground(uri: Uri): Result<String> {
+        val previousPath = settingsDataStore.settingsFlow.first().customBackgroundPath
+        val result = mediaStorageManager.saveCustomAppBackground(uri)
+        return result.onSuccess { newPath ->
+            settingsDataStore.setCustomBackgroundPath(newPath)
+            if (!previousPath.isNullOrBlank() && previousPath != newPath) {
+                mediaStorageManager.deleteFileIfExists(previousPath)
+            }
+        }
+    }
+
+    suspend fun resetCustomBackground() {
+        val previousPath = settingsDataStore.settingsFlow.first().customBackgroundPath
+        settingsDataStore.setCustomBackgroundPath(null)
+        mediaStorageManager.deleteFileIfExists(previousPath)
+    }
 }

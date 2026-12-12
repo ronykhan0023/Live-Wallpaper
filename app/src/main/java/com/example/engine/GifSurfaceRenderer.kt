@@ -147,7 +147,7 @@ class GifSurfaceRenderer(
 
         val canvas = try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                holder.lockHardwareCanvas()
+                runCatching { holder.lockHardwareCanvas() }.getOrNull() ?: holder.lockCanvas()
             } else {
                 holder.lockCanvas()
             }

@@ -7,6 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -34,6 +36,7 @@ import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PlaylistPlay
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Stop
@@ -43,6 +46,7 @@ import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -73,7 +77,7 @@ import com.example.domain.model.StorageSummary
 import com.example.domain.model.ThemeMode
 import com.example.domain.model.WallpaperItem
 import com.example.domain.model.WallpaperPlaylist
-import com.example.ui.components.DeveloperConnectSupportCard
+import com.example.ui.components.DeveloperConnectCard
 import com.example.ui.components.FrostedBarSurface
 import com.example.ui.components.GlassCard
 import com.example.ui.components.GradientPrimaryButton
@@ -89,6 +93,7 @@ import com.example.ui.theme.SapphireBlue
 import com.example.util.WallpaperHelper
 import java.io.File
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HomeScreen(
     activeWallpaper: WallpaperItem?,
@@ -115,8 +120,9 @@ fun HomeScreen(
     onToggleBatterySaver: (Boolean) -> Unit,
     onToggleTheme: () -> Unit,
     onToggleLanguage: () -> Unit,
+    onPickCustomBackground: () -> Unit,
+    onResetCustomBackground: () -> Unit,
     onConnectWhatsApp: () -> Unit,
-    onOpenSupportDialog: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val strings = LocalAppStrings.current
@@ -536,9 +542,10 @@ fun HomeScreen(
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(modifier = Modifier.height(10.dp))
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     FilterChip(
                         selected = settings.batterySaverEnabled,
@@ -575,13 +582,7 @@ fun HomeScreen(
                         },
                         modifier = Modifier.testTag("quick_theme_toggle")
                     )
-                }
 
-                Spacer(modifier = Modifier.height(4.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
                     FilterChip(
                         selected = settings.language == AppLanguage.BENGALI,
                         onClick = onToggleLanguage,
@@ -619,6 +620,59 @@ fun HomeScreen(
                         },
                         modifier = Modifier.testTag("quick_speed_settings")
                     )
+                }
+
+                HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val hasCustomBg = !settings.customBackgroundPath.isNullOrBlank() &&
+                        File(settings.customBackgroundPath).exists()
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = strings.appBackgroundTitle,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = if (hasCustomBg) strings.appBackgroundCustomSubtitle else strings.appBackgroundDefaultSubtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    FilterChip(
+                        selected = hasCustomBg,
+                        onClick = onPickCustomBackground,
+                        label = { Text(strings.changeBackgroundPhoto, maxLines = 1) },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Filled.Wallpaper,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        modifier = Modifier.testTag("home_change_background_btn")
+                    )
+                    if (hasCustomBg) {
+                        FilterChip(
+                            selected = false,
+                            onClick = onResetCustomBackground,
+                            label = { Text(strings.resetBackgroundDefault, maxLines = 1) },
+                            leadingIcon = {
+                                Icon(
+                                    Icons.Filled.Refresh,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            modifier = Modifier.testTag("home_reset_background_btn")
+                        )
+                    }
                 }
             }
         }
@@ -779,11 +833,10 @@ fun HomeScreen(
             }
         }
 
-        // Connect with Developer (WhatsApp) & Support Developer (bKash / Nagad)
+        // Connect with Developer (WhatsApp Only)
         item {
-            DeveloperConnectSupportCard(
+            DeveloperConnectCard(
                 onConnectWhatsApp = onConnectWhatsApp,
-                onOpenSupportDialog = onOpenSupportDialog,
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 720.dp)

@@ -38,6 +38,7 @@ class SettingsDataStore(private val context: Context) {
         val PREFER_HW_DECODER = booleanPreferencesKey("prefer_hw_decoder")
         val PREFERRED_TARGET = stringPreferencesKey("preferred_target")
         val HAS_COMPLETED_ONBOARDING = booleanPreferencesKey("has_completed_onboarding")
+        val CUSTOM_APP_BACKGROUND_PATH = stringPreferencesKey("custom_app_background_path")
 
         // Active wallpaper config synced for instant WallpaperService boot/process recovery
         val ACTIVE_ID = longPreferencesKey("active_id")
@@ -76,7 +77,8 @@ class SettingsDataStore(private val context: Context) {
             preferredTarget = prefs[Keys.PREFERRED_TARGET]?.let {
                 runCatching { WallpaperTarget.valueOf(it) }.getOrNull()
             } ?: WallpaperTarget.BOTH,
-            hasCompletedOnboarding = prefs[Keys.HAS_COMPLETED_ONBOARDING] ?: false
+            hasCompletedOnboarding = prefs[Keys.HAS_COMPLETED_ONBOARDING] ?: false,
+            customBackgroundPath = prefs[Keys.CUSTOM_APP_BACKGROUND_PATH]?.takeIf { it.isNotBlank() }
         )
     }
 
@@ -148,6 +150,16 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun setHasCompletedOnboarding(completed: Boolean) {
         context.ronySettingsDataStore.edit { it[Keys.HAS_COMPLETED_ONBOARDING] = completed }
+    }
+
+    suspend fun setCustomBackgroundPath(path: String?) {
+        context.ronySettingsDataStore.edit { prefs ->
+            if (path.isNullOrBlank()) {
+                prefs.remove(Keys.CUSTOM_APP_BACKGROUND_PATH)
+            } else {
+                prefs[Keys.CUSTOM_APP_BACKGROUND_PATH] = path
+            }
+        }
     }
 
     suspend fun setActivePlaylistId(playlistId: Long?) {

@@ -48,8 +48,8 @@ class StartupSyncReceiver : BroadcastReceiver() {
     }
 
     companion object {
-        const val ACTION_SYNC_WALLPAPER = "com.aistudio.ronylivewallpaper.action.SYNC_WALLPAPER"
-        const val ACTION_NEXT_WALLPAPER = "com.aistudio.ronylivewallpaper.action.NEXT_WALLPAPER"
+        const val ACTION_SYNC_WALLPAPER = "com.ronylivewallpaper.app.action.SYNC_WALLPAPER"
+        const val ACTION_NEXT_WALLPAPER = "com.ronylivewallpaper.app.action.NEXT_WALLPAPER"
 
         val SUPPORTED_ACTIONS = setOf(
             Intent.ACTION_USER_PRESENT,

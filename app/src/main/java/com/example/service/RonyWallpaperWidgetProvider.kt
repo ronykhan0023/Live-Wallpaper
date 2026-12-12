@@ -50,7 +50,7 @@ class RonyWallpaperWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
-        const val ACTION_WIDGET_NEXT = "com.aistudio.ronylivewallpaper.action.WIDGET_NEXT_WALLPAPER"
+        const val ACTION_WIDGET_NEXT = "com.ronylivewallpaper.app.action.WIDGET_NEXT_WALLPAPER"
 
         fun updateAllWidgets(context: Context) {
             val appWidgetManager = runCatching { AppWidgetManager.getInstance(context) }.getOrNull() ?: return

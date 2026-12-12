@@ -7,6 +7,7 @@ import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.media.ExifInterface
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
@@ -109,7 +110,7 @@ class ImageSurfaceRenderer(
 
         val canvas = try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                surfaceHolder.lockHardwareCanvas()
+                runCatching { surfaceHolder.lockHardwareCanvas() }.getOrNull() ?: surfaceHolder.lockCanvas()
             } else {
                 surfaceHolder.lockCanvas()
             }
@@ -166,16 +167,41 @@ class ImageSurfaceRenderer(
 
     private fun decodeSampledBitmap(file: File, maxDim: Int): Bitmap? {
         if (!file.exists()) return null
-        return runCatching {
+        return try {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(file.absolutePath, bounds)
             var sampleSize = 1
             while (bounds.outWidth / sampleSize > maxDim || bounds.outHeight / sampleSize > maxDim) {
                 sampleSize *= 2
             }
-            val opts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
-            BitmapFactory.decodeFile(file.absolutePath, opts)
-        }.getOrNull()
+            val opts = BitmapFactory.Options().apply {
+                inSampleSize = sampleSize
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            val decoded = BitmapFactory.decodeFile(file.absolutePath, opts) ?: return null
+            applyExifOrientation(file, decoded)
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun applyExifOrientation(file: File, bitmap: Bitmap): Bitmap {
+        val degrees = runCatching {
+            val exif = ExifInterface(file.absolutePath)
+            when (exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+                ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                else -> 0f
+            }
+        }.getOrDefault(0f)
+        if (degrees == 0f) return bitmap
+        return runCatching {
+            val matrix = Matrix().apply { postRotate(degrees) }
+            val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+            if (rotated !== bitmap) bitmap.recycle()
+            rotated
+        }.getOrDefault(bitmap)
     }
 
     fun release() {

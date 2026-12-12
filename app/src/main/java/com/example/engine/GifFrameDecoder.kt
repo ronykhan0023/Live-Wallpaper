@@ -153,6 +153,11 @@ class GifFrameDecoder(
 
         frameCount = frames.size
         if (frameCount > 0) {
+            val totalPixels = width.toLong() * height.toLong()
+            if (totalPixels <= 0L || totalPixels > MAX_FRAME_PIXELS) {
+                isValid = false
+                return
+            }
             val maxSide = max(width, height)
             var s = 1
             while (maxSide / s > maxDimension) {
@@ -161,8 +166,13 @@ class GifFrameDecoder(
             sampleSize = max(1, s)
             downsampledWidth = max(1, width / sampleSize)
             downsampledHeight = max(1, height / sampleSize)
-            mainPixels = ByteArray(width * height)
-            mainScratch = IntArray(downsampledWidth * downsampledHeight)
+            try {
+                mainPixels = ByteArray(totalPixels.toInt())
+                mainScratch = IntArray(downsampledWidth * downsampledHeight)
+            } catch (_: OutOfMemoryError) {
+                isValid = false
+                return
+            }
             savePrevious = frames.any { it.dispose == 3 }
             isValid = true
         }
@@ -307,7 +317,9 @@ class GifFrameDecoder(
 
     private fun decodeBitmapData(frame: GifFrame) {
         rawData.position(frame.bufferFrameStart)
-        val npix = frame.iw * frame.ih
+        val rawNpix = frame.iw.toLong() * frame.ih.toLong()
+        if (rawNpix <= 0L || rawNpix > MAX_FRAME_PIXELS) return
+        val npix = rawNpix.toInt()
         if (mainPixels.size < npix) {
             mainPixels = ByteArray(npix)
         }
@@ -481,19 +493,28 @@ class GifFrameDecoder(
     }
 
     companion object {
+        private const val MAX_GIF_BYTES = 48L * 1024L * 1024L
+        private const val MAX_FRAME_PIXELS = 16_000_000L
+
         fun fromFile(file: File, maxDimension: Int = 1080): GifFrameDecoder? {
             if (!file.exists() || !file.canRead()) return null
-            return runCatching {
+            if (file.length() <= 0L || file.length() > MAX_GIF_BYTES) return null
+            return try {
                 FileInputStream(file).use { fis ->
                     val bos = ByteArrayOutputStream(file.length().toInt().coerceIn(4096, 32 * 1024 * 1024))
                     val buf = ByteArray(32 * 1024)
                     var read: Int
+                    var total = 0L
                     while (fis.read(buf).also { read = it } != -1) {
+                        total += read
+                        if (total > MAX_GIF_BYTES) return null
                         bos.write(buf, 0, read)
                     }
                     GifFrameDecoder(bos.toByteArray(), maxDimension).takeIf { it.isValid }
                 }
-            }.getOrNull()
+            } catch (_: Throwable) {
+                null
+            }
         }
     }
 }

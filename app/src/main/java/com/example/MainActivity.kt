@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -84,8 +85,7 @@ import coil.decode.ImageDecoderDecoder
 import com.example.domain.model.AppLanguage
 import com.example.domain.model.MediaType
 import com.example.domain.model.ThemeMode
-import com.example.ui.components.DeveloperDonationDialog
-import com.example.ui.components.GtaEditionBackdrop
+import com.example.ui.components.AppBackdrop
 import com.example.ui.components.SplashIntroOverlay
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.i18n.stringsFor
@@ -155,7 +155,7 @@ class MainActivity : ComponentActivity() {
                 RonyLiveWallpaperTheme(themeMode = settings.themeMode) {
                     RonyLiveWallpaperAppRoot(
                         viewModel = viewModel,
-                        appVersion = packageManager.getPackageInfo(packageName, 0).versionName ?: "1.2"
+                        appVersion = BuildConfig.VERSION_NAME
                     )
                 }
             }
@@ -193,7 +193,6 @@ private fun RonyLiveWallpaperAppRoot(
         mutableStateOf(WallpaperHelper.isRonyWallpaperActive(context))
     }
     var showImportChooserDialog by remember { mutableStateOf(false) }
-    var showDonationDialog by remember { mutableStateOf(false) }
     var showSplash by rememberSaveable { mutableStateOf(true) }
     val coroutineScope = rememberCoroutineScope()
 
@@ -206,12 +205,8 @@ private fun RonyLiveWallpaperAppRoot(
         }
     }
 
-    val handleOpenSupportDialog: () -> Unit = {
-        showDonationDialog = true
-    }
-
     LaunchedEffect(Unit) {
-        delay(950L)
+        delay(420L)
         showSplash = false
     }
 
@@ -267,6 +262,15 @@ private fun RonyLiveWallpaperAppRoot(
                 UiEvent.PlaylistLastItemProtected -> {
                     snackbarHostState.showSnackbar(strings.cannotRemoveLastPlaylistItem)
                 }
+                UiEvent.BackgroundUpdated -> {
+                    snackbarHostState.showSnackbar(strings.backgroundUpdatedToast)
+                }
+                UiEvent.BackgroundReset -> {
+                    snackbarHostState.showSnackbar(strings.backgroundResetToast)
+                }
+                UiEvent.BackgroundFailed -> {
+                    snackbarHostState.showSnackbar(strings.backgroundFailedToast)
+                }
             }
         }
     }
@@ -301,9 +305,22 @@ private fun RonyLiveWallpaperAppRoot(
         }
     }
 
+    val backgroundPhotoLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            viewModel.setCustomBackground(uri)
+        }
+    }
+
     val launchImportVideo = { videoPickerLauncher.launch(arrayOf("video/*")) }
     val launchImportGif = { gifPickerLauncher.launch(arrayOf("image/gif")) }
     val launchImportPhotos = { photoPickerLauncher.launch(arrayOf("image/*")) }
+    val launchPickCustomBackground = {
+        backgroundPhotoLauncher.launch(
+            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+        )
+    }
     val launchReplaceLibraryItem: (Long) -> Unit = { targetId ->
         pendingLibraryReplaceId = targetId
         replaceLibraryMediaLauncher.launch(arrayOf("video/*", "image/*"))
@@ -342,7 +359,10 @@ private fun RonyLiveWallpaperAppRoot(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        GtaEditionBackdrop(modifier = Modifier.fillMaxSize())
+        AppBackdrop(
+            customBackgroundPath = settings.customBackgroundPath,
+            modifier = Modifier.fillMaxSize()
+        )
 
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val useNavRail = maxWidth >= 600.dp
@@ -423,7 +443,7 @@ private fun RonyLiveWallpaperAppRoot(
                         NavHost(
                             navController = navController,
                             startDestination = HomeRoute,
-                            modifier = Modifier.fillMaxSize()
+                            modifier = Modifier.weight(1f).fillMaxWidth()
                         ) {
                             composable<HomeRoute> {
                                 HomeScreen(
@@ -471,8 +491,9 @@ private fun RonyLiveWallpaperAppRoot(
                                         }
                                         viewModel.setLanguage(next)
                                     },
+                                    onPickCustomBackground = launchPickCustomBackground,
+                                    onResetCustomBackground = viewModel::resetCustomBackground,
                                     onConnectWhatsApp = handleConnectWhatsApp,
-                                    onOpenSupportDialog = handleOpenSupportDialog,
                                     modifier = Modifier.statusBarsPadding()
                                 )
                             }
@@ -536,8 +557,9 @@ private fun RonyLiveWallpaperAppRoot(
                                     onSetPreferHardwareDecoder = viewModel::setPreferHardwareDecoder,
                                     onClearCache = viewModel::cleanOrphanStorage,
                                     onOpenOptimizationGuide = { navController.navigate(OptimizationRoute) },
+                                    onPickCustomBackground = launchPickCustomBackground,
+                                    onResetCustomBackground = viewModel::resetCustomBackground,
                                     onConnectWhatsApp = handleConnectWhatsApp,
-                                    onOpenSupportDialog = handleOpenSupportDialog,
                                     modifier = Modifier.statusBarsPadding()
                                 )
                             }
@@ -743,35 +765,6 @@ private fun RonyLiveWallpaperAppRoot(
                     Text(strings.cancel)
                 }
             }
-        )
-    }
-
-    if (showDonationDialog) {
-        DeveloperDonationDialog(
-            donationNumber = WallpaperHelper.DONATION_NUMBER,
-            onCopyNumber = {
-                WallpaperHelper.copyDonationNumber(context)
-                coroutineScope.launch {
-                    snackbarHostState.showSnackbar(strings.numberCopiedToast)
-                }
-            },
-            onOpenBkash = {
-                val opened = WallpaperHelper.openDonationApp(context, WallpaperHelper.BKASH_PACKAGE)
-                coroutineScope.launch {
-                    snackbarHostState.showSnackbar(
-                        if (opened) strings.numberCopiedToast else strings.appNotInstalledCopied
-                    )
-                }
-            },
-            onOpenNagad = {
-                val opened = WallpaperHelper.openDonationApp(context, WallpaperHelper.NAGAD_PACKAGE)
-                coroutineScope.launch {
-                    snackbarHostState.showSnackbar(
-                        if (opened) strings.numberCopiedToast else strings.appNotInstalledCopied
-                    )
-                }
-            },
-            onDismiss = { showDonationDialog = false }
         )
     }
 }

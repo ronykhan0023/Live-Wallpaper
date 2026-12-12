@@ -11,6 +11,7 @@ import android.opengl.GLES20
 import android.opengl.Matrix
 import android.os.Handler
 import android.os.HandlerThread
+import android.util.Log
 import android.view.Surface
 import android.view.SurfaceHolder
 import com.example.domain.model.ScaleMode
@@ -22,18 +23,25 @@ import kotlin.math.min
 
 /**
  * OpenGL ES 2.0 renderer for ExoPlayer video live wallpapers.
- * Supports ScaleMode (CROP, FIT, FILL, CENTER), zoom, pan offsets, brightness, and FPS pacing.
+ * Hardened for Android 16 (API 36) EGL/Surface lifecycle, fallback configs,
+ * ScaleMode (CROP, FIT, FILL, CENTER), zoom, pan offsets, brightness, and FPS pacing.
  */
 class WallpaperGlRenderer(
     private val surfaceHolder: SurfaceHolder,
     private val onVideoSurfaceReady: (Surface) -> Unit
 ) {
-    private val glThread = HandlerThread("RonyGlWallpaperThread").apply { start() }
+    private val glThread = HandlerThread("RonyGlWallpaperThread").apply {
+        setUncaughtExceptionHandler { _, throwable ->
+            Log.e(TAG, "GL thread caught error", throwable)
+        }
+        start()
+    }
     private val glHandler = Handler(glThread.looper)
 
     private var eglDisplay: EGLDisplay = EGL14.EGL_NO_DISPLAY
     private var eglContext: EGLContext = EGL14.EGL_NO_CONTEXT
     private var eglSurface: EGLSurface = EGL14.EGL_NO_SURFACE
+    private var eglConfig: EGLConfig? = null
 
     private var programId = 0
     private var textureId = 0
@@ -81,16 +89,29 @@ class WallpaperGlRenderer(
     fun init() {
         glHandler.post {
             if (isReleased) return@post
-            setupEgl()
-            setupGl()
-            val st = SurfaceTexture(textureId)
-            surfaceTexture = st
-            st.setOnFrameAvailableListener({
-                glHandler.post { drawFrame() }
-            }, glHandler)
-            val s = Surface(st)
-            videoSurface = s
-            onVideoSurfaceReady(s)
+            val holderSurface = surfaceHolder.surface
+            if (holderSurface == null || !holderSurface.isValid) {
+                Log.w(TAG, "Surface invalid during GL init; skipping")
+                return@post
+            }
+            if (!setupEgl() || !setupGl()) {
+                Log.e(TAG, "Unable to initialize EGL/GLES cleanly")
+                return@post
+            }
+            runCatching {
+                val st = SurfaceTexture(textureId)
+                surfaceTexture = st
+                st.setOnFrameAvailableListener({
+                    if (!isReleased) {
+                        glHandler.post { drawFrame() }
+                    }
+                }, glHandler)
+                val s = Surface(st)
+                videoSurface = s
+                onVideoSurfaceReady(s)
+            }.onFailure {
+                Log.e(TAG, "Failed creating SurfaceTexture", it)
+            }
         }
     }
 
@@ -99,10 +120,12 @@ class WallpaperGlRenderer(
         surfaceWidth = width
         surfaceHeight = height
         glHandler.post {
-            if (isReleased || eglDisplay == EGL14.EGL_NO_DISPLAY) return@post
-            GLES20.glViewport(0, 0, width, height)
-            recalculateMvpMatrix()
-            drawFrame(force = true)
+            if (isReleased || eglDisplay == EGL14.EGL_NO_DISPLAY || eglSurface == EGL14.EGL_NO_SURFACE) return@post
+            runCatching {
+                GLES20.glViewport(0, 0, width, height)
+                recalculateMvpMatrix()
+                drawFrame(force = true)
+            }
         }
     }
 
@@ -112,8 +135,10 @@ class WallpaperGlRenderer(
         videoHeight = height
         glHandler.post {
             if (isReleased) return@post
-            recalculateMvpMatrix()
-            drawFrame(force = true)
+            runCatching {
+                recalculateMvpMatrix()
+                drawFrame(force = true)
+            }
         }
     }
 
@@ -133,20 +158,24 @@ class WallpaperGlRenderer(
         this.targetFps = targetFps.coerceIn(15, 60)
         glHandler.post {
             if (isReleased) return@post
-            recalculateMvpMatrix()
-            drawFrame(force = true)
+            runCatching {
+                recalculateMvpMatrix()
+                drawFrame(force = true)
+            }
         }
     }
 
     fun setVisible(visible: Boolean) {
         isVisible = visible
-        if (visible) {
+        if (visible && !isReleased) {
             glHandler.post { drawFrame(force = true) }
         }
     }
 
     private fun drawFrame(force: Boolean = false) {
         if (isReleased || eglDisplay == EGL14.EGL_NO_DISPLAY || eglSurface == EGL14.EGL_NO_SURFACE) return
+        val holderSurface = surfaceHolder.surface
+        if (holderSurface == null || !holderSurface.isValid) return
         val st = surfaceTexture ?: return
 
         try {
@@ -165,28 +194,67 @@ class WallpaperGlRenderer(
         }
         lastRenderNs = now
 
-        GLES20.glClearColor(0f, 0f, 0f, 1f)
-        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+        runCatching {
+            if (EGL14.eglGetCurrentContext() != eglContext || EGL14.eglGetCurrentSurface(EGL14.EGL_DRAW) != eglSurface) {
+                if (!EGL14.eglMakeCurrent(eglDisplay, eglSurface, eglSurface, eglContext)) {
+                    return
+                }
+            }
 
-        GLES20.glUseProgram(programId)
+            GLES20.glClearColor(0f, 0f, 0f, 1f)
+            GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
 
-        vertexBuffer.position(0)
-        GLES20.glVertexAttribPointer(aPositionLoc, 2, GLES20.GL_FLOAT, false, 16, vertexBuffer)
-        GLES20.glEnableVertexAttribArray(aPositionLoc)
+            GLES20.glUseProgram(programId)
 
-        vertexBuffer.position(2)
-        GLES20.glVertexAttribPointer(aTexCoordLoc, 2, GLES20.GL_FLOAT, false, 16, vertexBuffer)
-        GLES20.glEnableVertexAttribArray(aTexCoordLoc)
+            vertexBuffer.position(0)
+            GLES20.glVertexAttribPointer(aPositionLoc, 2, GLES20.GL_FLOAT, false, 16, vertexBuffer)
+            GLES20.glEnableVertexAttribArray(aPositionLoc)
 
-        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-        GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, textureId)
+            vertexBuffer.position(2)
+            GLES20.glVertexAttribPointer(aTexCoordLoc, 2, GLES20.GL_FLOAT, false, 16, vertexBuffer)
+            GLES20.glEnableVertexAttribArray(aTexCoordLoc)
 
-        GLES20.glUniformMatrix4fv(uMvpMatrixLoc, 1, false, mvpMatrix, 0)
-        GLES20.glUniformMatrix4fv(uStMatrixLoc, 1, false, stMatrix, 0)
-        GLES20.glUniform1f(uBrightnessLoc, brightness)
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+            GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, textureId)
 
-        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
-        EGL14.eglSwapBuffers(eglDisplay, eglSurface)
+            GLES20.glUniformMatrix4fv(uMvpMatrixLoc, 1, false, mvpMatrix, 0)
+            GLES20.glUniformMatrix4fv(uStMatrixLoc, 1, false, stMatrix, 0)
+            GLES20.glUniform1f(uBrightnessLoc, brightness)
+
+            GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+
+            if (!EGL14.eglSwapBuffers(eglDisplay, eglSurface)) {
+                val err = EGL14.eglGetError()
+                if (err == EGL14.EGL_BAD_SURFACE) {
+                    recreateWindowSurface()
+                }
+            }
+        }
+    }
+
+    private fun recreateWindowSurface() {
+        val cfg = eglConfig ?: return
+        val holderSurface = surfaceHolder.surface
+        if (holderSurface == null || !holderSurface.isValid || eglDisplay == EGL14.EGL_NO_DISPLAY) return
+        runCatching {
+            EGL14.eglMakeCurrent(eglDisplay, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
+            if (eglSurface != EGL14.EGL_NO_SURFACE) {
+                EGL14.eglDestroySurface(eglDisplay, eglSurface)
+                eglSurface = EGL14.EGL_NO_SURFACE
+            }
+            val newSurface = EGL14.eglCreateWindowSurface(
+                eglDisplay,
+                cfg,
+                holderSurface,
+                intArrayOf(EGL14.EGL_NONE),
+                0
+            )
+            if (newSurface != null && newSurface != EGL14.EGL_NO_SURFACE) {
+                eglSurface = newSurface
+                EGL14.eglMakeCurrent(eglDisplay, eglSurface, eglSurface, eglContext)
+                GLES20.glViewport(0, 0, surfaceWidth, surfaceHeight)
+            }
+        }
     }
 
     private fun recalculateMvpMatrix() {
@@ -209,7 +277,7 @@ class WallpaperGlRenderer(
                 if (videoAspect > viewAspect) {
                     scaleY = viewAspect / videoAspect
                 } else {
-                    scaleX = videoAspect / viewAspect
+                    scaleX = videoAspect / videoAspect
                 }
             }
             ScaleMode.FILL -> {
@@ -242,60 +310,110 @@ class WallpaperGlRenderer(
         Matrix.scaleM(mvpMatrix, 0, scaleX, scaleY, 1f)
     }
 
-    private fun setupEgl() {
-        eglDisplay = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
-        val version = IntArray(2)
-        EGL14.eglInitialize(eglDisplay, version, 0, version, 1)
+    private fun setupEgl(): Boolean {
+        return runCatching {
+            val display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
+            if (display == null || display == EGL14.EGL_NO_DISPLAY) return false
+            eglDisplay = display
 
-        val attribList = intArrayOf(
-            EGL14.EGL_RED_SIZE, 8,
-            EGL14.EGL_GREEN_SIZE, 8,
-            EGL14.EGL_BLUE_SIZE, 8,
-            EGL14.EGL_ALPHA_SIZE, 8,
-            EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT,
-            EGL14.EGL_NONE
-        )
-        val configs = arrayOfNulls<EGLConfig>(1)
-        val numConfigs = IntArray(1)
-        EGL14.eglChooseConfig(eglDisplay, attribList, 0, configs, 0, 1, numConfigs, 0)
+            val version = IntArray(2)
+            if (!EGL14.eglInitialize(eglDisplay, version, 0, version, 1)) {
+                eglDisplay = EGL14.EGL_NO_DISPLAY
+                return false
+            }
 
-        val contextAttribs = intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE)
-        eglContext = EGL14.eglCreateContext(eglDisplay, configs[0], EGL14.EGL_NO_CONTEXT, contextAttribs, 0)
+            val config = chooseBestEglConfig(eglDisplay) ?: return false
+            eglConfig = config
 
-        val surfaceAttribs = intArrayOf(EGL14.EGL_NONE)
-        eglSurface = EGL14.eglCreateWindowSurface(eglDisplay, configs[0], surfaceHolder.surface, surfaceAttribs, 0)
-        EGL14.eglMakeCurrent(eglDisplay, eglSurface, eglSurface, eglContext)
+            val contextAttribs = intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE)
+            val context = EGL14.eglCreateContext(eglDisplay, config, EGL14.EGL_NO_CONTEXT, contextAttribs, 0)
+            if (context == null || context == EGL14.EGL_NO_CONTEXT) return false
+            eglContext = context
+
+            val holderSurface = surfaceHolder.surface
+            if (holderSurface == null || !holderSurface.isValid) return false
+
+            val surfaceAttribs = intArrayOf(EGL14.EGL_NONE)
+            val windowSurface = EGL14.eglCreateWindowSurface(eglDisplay, config, holderSurface, surfaceAttribs, 0)
+            if (windowSurface == null || windowSurface == EGL14.EGL_NO_SURFACE) return false
+            eglSurface = windowSurface
+
+            EGL14.eglMakeCurrent(eglDisplay, eglSurface, eglSurface, eglContext)
+        }.getOrDefault(false)
     }
 
-    private fun setupGl() {
-        val vertexShader = compileShader(GLES20.GL_VERTEX_SHADER, VERTEX_SHADER)
-        val fragmentShader = compileShader(GLES20.GL_FRAGMENT_SHADER, FRAGMENT_SHADER)
-        programId = GLES20.glCreateProgram().also { program ->
-            GLES20.glAttachShader(program, vertexShader)
-            GLES20.glAttachShader(program, fragmentShader)
-            GLES20.glLinkProgram(program)
+    private fun chooseBestEglConfig(display: EGLDisplay): EGLConfig? {
+        val candidates = listOf(
+            intArrayOf(
+                EGL14.EGL_RED_SIZE, 8,
+                EGL14.EGL_GREEN_SIZE, 8,
+                EGL14.EGL_BLUE_SIZE, 8,
+                EGL14.EGL_ALPHA_SIZE, 8,
+                EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT,
+                EGL14.EGL_NONE
+            ),
+            intArrayOf(
+                EGL14.EGL_RED_SIZE, 8,
+                EGL14.EGL_GREEN_SIZE, 8,
+                EGL14.EGL_BLUE_SIZE, 8,
+                EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT,
+                EGL14.EGL_NONE
+            ),
+            intArrayOf(
+                EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT,
+                EGL14.EGL_NONE
+            )
+        )
+        for (attribList in candidates) {
+            val configs = arrayOfNulls<EGLConfig>(1)
+            val numConfigs = IntArray(1)
+            if (EGL14.eglChooseConfig(display, attribList, 0, configs, 0, 1, numConfigs, 0) &&
+                numConfigs[0] > 0 && configs[0] != null
+            ) {
+                return configs[0]
+            }
         }
-        GLES20.glDeleteShader(vertexShader)
-        GLES20.glDeleteShader(fragmentShader)
+        return null
+    }
 
-        aPositionLoc = GLES20.glGetAttribLocation(programId, "aPosition")
-        aTexCoordLoc = GLES20.glGetAttribLocation(programId, "aTexCoord")
-        uMvpMatrixLoc = GLES20.glGetUniformLocation(programId, "uMvpMatrix")
-        uStMatrixLoc = GLES20.glGetUniformLocation(programId, "uStMatrix")
-        uBrightnessLoc = GLES20.glGetUniformLocation(programId, "uBrightness")
+    private fun setupGl(): Boolean {
+        return runCatching {
+            val vertexShader = compileShader(GLES20.GL_VERTEX_SHADER, VERTEX_SHADER)
+            val fragmentShader = compileShader(GLES20.GL_FRAGMENT_SHADER, FRAGMENT_SHADER)
+            if (vertexShader == 0 || fragmentShader == 0) return false
 
-        val textures = IntArray(1)
-        GLES20.glGenTextures(1, textures, 0)
-        textureId = textures[0]
-        GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, textureId)
-        GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
-        GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
-        GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
-        GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+            programId = GLES20.glCreateProgram().also { program ->
+                GLES20.glAttachShader(program, vertexShader)
+                GLES20.glAttachShader(program, fragmentShader)
+                GLES20.glLinkProgram(program)
+            }
+            GLES20.glDeleteShader(vertexShader)
+            GLES20.glDeleteShader(fragmentShader)
+            if (programId == 0) return false
+
+            aPositionLoc = GLES20.glGetAttribLocation(programId, "aPosition")
+            aTexCoordLoc = GLES20.glGetAttribLocation(programId, "aTexCoord")
+            uMvpMatrixLoc = GLES20.glGetUniformLocation(programId, "uMvpMatrix")
+            uStMatrixLoc = GLES20.glGetUniformLocation(programId, "uStMatrix")
+            uBrightnessLoc = GLES20.glGetUniformLocation(programId, "uBrightness")
+
+            val textures = IntArray(1)
+            GLES20.glGenTextures(1, textures, 0)
+            textureId = textures[0]
+            if (textureId == 0) return false
+
+            GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, textureId)
+            GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+            GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+            GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+            GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+            true
+        }.getOrDefault(false)
     }
 
     private fun compileShader(type: Int, source: String): Int {
         val shader = GLES20.glCreateShader(type)
+        if (shader == 0) return 0
         GLES20.glShaderSource(shader, source)
         GLES20.glCompileShader(shader)
         return shader
@@ -304,6 +422,7 @@ class WallpaperGlRenderer(
     fun release() {
         if (isReleased) return
         isReleased = true
+        glHandler.removeCallbacksAndMessages(null)
         glHandler.post {
             runCatching { surfaceTexture?.setOnFrameAvailableListener(null) }
             runCatching { videoSurface?.release() }
@@ -311,32 +430,39 @@ class WallpaperGlRenderer(
             videoSurface = null
             surfaceTexture = null
 
-            if (textureId != 0) {
-                GLES20.glDeleteTextures(1, intArrayOf(textureId), 0)
-                textureId = 0
-            }
-            if (programId != 0) {
-                GLES20.glDeleteProgram(programId)
-                programId = 0
-            }
-            if (eglDisplay != EGL14.EGL_NO_DISPLAY) {
-                EGL14.eglMakeCurrent(eglDisplay, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
-                if (eglSurface != EGL14.EGL_NO_SURFACE) {
-                    EGL14.eglDestroySurface(eglDisplay, eglSurface)
+            runCatching {
+                if (textureId != 0) {
+                    GLES20.glDeleteTextures(1, intArrayOf(textureId), 0)
+                    textureId = 0
                 }
-                if (eglContext != EGL14.EGL_NO_CONTEXT) {
-                    EGL14.eglDestroyContext(eglDisplay, eglContext)
+                if (programId != 0) {
+                    GLES20.glDeleteProgram(programId)
+                    programId = 0
                 }
-                EGL14.eglTerminate(eglDisplay)
+            }
+            runCatching {
+                if (eglDisplay != EGL14.EGL_NO_DISPLAY) {
+                    EGL14.eglMakeCurrent(eglDisplay, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
+                    if (eglSurface != EGL14.EGL_NO_SURFACE) {
+                        EGL14.eglDestroySurface(eglDisplay, eglSurface)
+                    }
+                    if (eglContext != EGL14.EGL_NO_CONTEXT) {
+                        EGL14.eglDestroyContext(eglDisplay, eglContext)
+                    }
+                    EGL14.eglTerminate(eglDisplay)
+                }
             }
             eglSurface = EGL14.EGL_NO_SURFACE
             eglContext = EGL14.EGL_NO_CONTEXT
             eglDisplay = EGL14.EGL_NO_DISPLAY
+            eglConfig = null
             glThread.quitSafely()
         }
     }
 
     companion object {
+        private const val TAG = "WallpaperGlRenderer"
+
         private const val VERTEX_SHADER = """
             uniform mat4 uMvpMatrix;
             uniform mat4 uStMatrix;

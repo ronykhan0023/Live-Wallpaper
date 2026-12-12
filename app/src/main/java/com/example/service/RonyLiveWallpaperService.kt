@@ -7,10 +7,12 @@ import android.graphics.Rect
 import android.os.Build
 import android.os.PowerManager
 import android.service.wallpaper.WallpaperService
+import android.util.Log
 import android.view.Surface
 import android.view.SurfaceHolder
 import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
@@ -247,8 +249,11 @@ class RonyLiveWallpaperService : WallpaperService() {
 
         @OptIn(UnstableApi::class)
         private fun attachExoPlayer(surface: Surface, config: ActiveWallpaperConfig, path: String) {
-            if (!isSurfaceReady) return
-            exoPlayer?.release()
+            if (!isSurfaceReady || !surface.isValid) return
+            runCatching {
+                exoPlayer?.clearVideoSurface()
+                exoPlayer?.release()
+            }
 
             val renderersFactory = DefaultRenderersFactory(applicationContext)
                 .setEnableDecoderFallback(true)
@@ -294,6 +299,15 @@ class RonyLiveWallpaperService : WallpaperService() {
                             if (kotlin.math.abs(volume - expected) > 0.015f) {
                                 ExoPlayerAudioHelper.applyAudioState(this@apply, currentConfig.isMuted, currentConfig.volume)
                             }
+                        }
+
+                        override fun onPlayerError(error: PlaybackException) {
+                            Log.w("RonyWallpaperService", "ExoPlayer playback error, switching to safe fallback", error)
+                            runCatching {
+                                stop()
+                                clearMediaItems()
+                            }
+                            drawFallbackArtwork()
                         }
                     })
                     prepare()
@@ -346,7 +360,7 @@ class RonyLiveWallpaperService : WallpaperService() {
             if (surface == null || !surface.isValid) return
             val canvas = try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    holder.lockHardwareCanvas()
+                    runCatching { holder.lockHardwareCanvas() }.getOrNull() ?: holder.lockCanvas()
                 } else {
                     holder.lockCanvas()
                 }
