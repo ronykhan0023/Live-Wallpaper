@@ -21,6 +21,7 @@ What's New in v1.3:
 - Added modern Dark & Light gradient themes as the default backdrop.
 - Choose or reset your own custom app background photo directly from Home and Settings.
 - Updated developer contact to WhatsApp-only and improved overall wallpaper engine stability.
+- 
 ................................................Bangla Version...........................................................
 
 Rony Live Wallpaper — BANGLA
@@ -36,7 +37,9 @@ Rony Live Wallpaper — BANGLA
 • বুট ও ব্যাকগ্রাউন্ড সাপোর্ট: BootCompletedReceiver, WorkManager, পার্সিস্টেড JobScheduler, Quick Settings টাইল এবং হোম স্ক্রিন উইজেট।
 • আধুনিক ডিজাইন ও ভাষা: AMOLED ডার্ক ও লাইট থিম, বাংলা ও ইংরেজি ভাষা এবং Android 9 থেকে Android 16 পর্যন্ত পূর্ণ অপটিমাইজেশন।
 • ডেভেলপার কানেক্ট ও সাপোর্ট: অ্যাপের ভেতর থেকেই সরাসরি WhatsApp-এ যোগাযোগ 
-ভার্সন ১.৩-এর নতুন আপডেট:
+
+
+                                      ভার্সন ১.৩-এর নতুন আপডেট:
 - Android 16 (API 36) অনুযায়ী সম্পূর্ণ অপ্টিমাইজেশন, ক্র্যাশ ফিক্স এবং আরও ফাস্ট লোডিং সুবিধা (Android 7.0+ থেকে সব ডিভাইসে সাপোর্টেড)।
 - অ্যাপ থেকে সব ধরনের বিজ্ঞাপন ও অপ্রয়োজনীয় ইন্টারনেট পারমিশন বাদ দিয়ে সম্পূর্ণ অ্যাড-ফ্রি অফলাইন অভিজ্ঞতা।
 - ডিফল্ট ব্যাকগ্রাউন্ড হিসেবে নতুন আধুনিক Dark ও Light গ্রেডিয়েন্ট থিম।
