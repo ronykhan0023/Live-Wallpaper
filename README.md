@@ -15,7 +15,8 @@ Key Features:
 • Quick Settings Tile & Home Widget: Switch playlist wallpapers instantly from the Quick Settings shade or Home Screen widget.
 • Battery-Smart & 100% Offline: Automatically pauses playback when the screen is off to save power. All media stays private inside your device storage with zero external uploads.
 • Modern UI & Bilingual Support: AMOLED Dark and Light themes with full English and Bengali (বাংলা) language support.
-                                    .....What's New in v1.3.....
+      
+                                              What's New in v1.3:
                                     
 - Optimized for Android 16 (API 36) with crash fixes and faster startup across all supported devices (Android 7.0+).
 - Removed in-app ads and unnecessary network permissions for a clean, 100% offline experience.
